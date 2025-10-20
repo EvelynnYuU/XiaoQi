@@ -178,3 +178,28 @@ notebooks  # Jupyter笔记本
 .mcpregistry_github_token  # GitHub令牌
 .mcpregistry_registry_token  # 注册表令牌
 sandbox  # 沙箱文件
+
+# Windows-MCP项目特定文件
+test_chinese_compatibility.py  # 测试文件（已删除）
+.python-version  # Python版本文件
+*.log  # 日志文件
+screenshots/  # 截图目录
+temp/  # 临时文件目录
+cache/  # 缓存目录
+
+# IDE和编辑器文件
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# 系统文件
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# 测试和调试文件
+debug_*.py
+test_*.py
+*_test.py
