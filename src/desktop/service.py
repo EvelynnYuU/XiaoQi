@@ -8,7 +8,7 @@ from PIL.Image import Image as PILImage  # PIL图像处理
 from locale import getpreferredencoding  # 获取系统编码
 from contextlib import contextmanager  # 上下文管理器
 from src.tree.service import Tree  # UI树服务
-from fuzzywuzzy import process  # 模糊字符串匹配
+from fuzzywuzzy import process as fuzzy_process  # 模糊字符串匹配
 from typing import Optional  # 类型提示
 from psutil import Process  # 进程管理
 from time import sleep  # 时间延迟
@@ -22,12 +22,34 @@ import ctypes  # C类型库
 import csv  # CSV文件处理
 import os  # 操作系统接口
 import io  # 输入输出流
+import sys  # 系统接口
+
+def safe_print(text: str):
+    """安全打印函数，处理编码问题"""
+    try:
+        print(text)
+    except UnicodeEncodeError:
+        # 如果UTF-8编码失败，尝试使用GBK编码
+        try:
+            print(text.encode('gbk', errors='replace').decode('gbk'))
+        except:
+            # 如果都失败，使用ASCII替换
+            print(text.encode('ascii', errors='replace').decode('ascii'))
 
 class Desktop:
     """桌面服务类 - 管理Windows桌面状态和应用程序控制"""
     
     def __init__(self):
         """初始化桌面服务"""
+        # 设置控制台编码为UTF-8（Windows系统）
+        if sys.platform == "win32":
+            os.system("chcp 65001 >nul 2>&1")
+            os.environ['PYTHONIOENCODING'] = 'utf-8'
+            if hasattr(sys.stdout, 'reconfigure'):
+                sys.stdout.reconfigure(encoding='utf-8')
+            if hasattr(sys.stderr, 'reconfigure'):
+                sys.stderr.reconfigure(encoding='utf-8')
+        
         ctypes.windll.shcore.SetProcessDpiAwareness(PROCESS_PER_MONITOR_DPI_AWARE)  # 设置DPI感知
         self.encoding=getpreferredencoding()  # 获取系统编码
         self.desktop_state=None  # 桌面状态缓存
@@ -37,9 +59,9 @@ class Desktop:
         self.is_chinese_system = self._is_chinese_system()  # 检测是否为中文系统
         
         if self.is_chinese_system:
-            print(f"检测到中文Windows系统 ({self.system_language})，已启用中文兼容模式")
+            safe_print(f"检测到中文Windows系统 ({self.system_language})，已启用中文兼容模式")
         else:
-            print(f"检测到系统语言: {self.system_language}")
+            safe_print(f"检测到系统语言: {self.system_language}")
     
     def _is_chinese_system(self) -> bool:
         """检测是否为中文系统"""
@@ -179,7 +201,19 @@ class Desktop:
         command="Get-Culture | Select-Object Name,DisplayName | ConvertTo-Csv -NoTypeInformation"  # PowerShell命令
         response,_=self.execute_command(command)  # 执行命令
         reader=csv.DictReader(io.StringIO(response))  # 创建CSV读取器
-        return "".join([row.get('DisplayName') for row in reader])  # 返回显示名称
+        result = "".join([row.get('DisplayName') for row in reader])  # 返回显示名称
+        
+        # 处理编码问题，确保返回的字符串可以安全打印
+        try:
+            # 尝试编码为GBK，如果失败则使用ASCII
+            result.encode('gbk')
+            return result
+        except UnicodeEncodeError:
+            # 如果包含无法编码的字符，返回Name字段
+            command="Get-Culture | Select-Object Name | ConvertTo-Csv -NoTypeInformation"
+            response,_=self.execute_command(command)
+            reader=csv.DictReader(io.StringIO(response))
+            return "".join([row.get('Name') for row in reader])
     
     def resize_app(self,size:tuple[int,int]=None,loc:tuple[int,int]=None)->tuple[str,int]:
         """调整应用程序窗口大小或位置"""
@@ -211,7 +245,7 @@ class Desktop:
         if self.desktop_state is None:  # 如果状态为空
             self.get_state()  # 获取状态
         apps = {app.name: app for app in [self.desktop_state.active_app] + self.desktop_state.apps if app is not None}  # 创建应用字典
-        return process.extractOne(name, list(apps.keys()), score_cutoff=60) is not None  # 模糊匹配应用名
+        return fuzzy_process.extractOne(name, list(apps.keys()), score_cutoff=60) is not None  # 模糊匹配应用名
 
     def launch_app(self,name:str)->tuple[str,int]:
         """启动应用程序 - 支持中文系统"""
@@ -223,7 +257,54 @@ class Desktop:
             else:
                 return (f'Failed to get start menu apps list', 1)
         
-        matched_app=process.extractOne(name,apps_map.keys(),score_cutoff=70)  # 模糊匹配应用名
+        # 改进的匹配逻辑：支持中英文混合匹配
+        matched_app = None
+        
+        # 中英文应用名称映射
+        app_name_mapping = {
+            'notepad': '记事本',
+            'calculator': '计算器',
+            'paint': '画图',
+            'wordpad': '写字板',
+            'explorer': '文件资源管理器',
+            'cmd': '命令提示符',
+            'powershell': 'Windows PowerShell',
+            'taskmgr': '任务管理器',
+            'msconfig': '系统配置',
+            'regedit': '注册表编辑器',
+            'control': '控制面板',
+            'devmgmt': '设备管理器',
+            'services': '服务',
+            'eventvwr': '事件查看器',
+            'perfmon': '性能监视器'
+        }
+        
+        # 首先尝试映射匹配
+        mapped_name = app_name_mapping.get(name.lower())
+        if mapped_name:
+            for app_name in apps_map.keys():
+                if mapped_name.lower() in app_name.lower():
+                    matched_app = (app_name, 95)
+                    break
+        
+        # 如果没有映射匹配，尝试精确匹配（不区分大小写）
+        if matched_app is None:
+            for app_name in apps_map.keys():
+                if app_name.lower() == name.lower():
+                    matched_app = (app_name, 100)
+                    break
+        
+        # 如果没有精确匹配，尝试模糊匹配
+        if matched_app is None:
+            matched_app = fuzzy_process.extractOne(name, apps_map.keys(), score_cutoff=60)
+        
+        # 如果还是没有匹配，尝试部分匹配
+        if matched_app is None:
+            for app_name in apps_map.keys():
+                if name.lower() in app_name.lower() or app_name.lower() in name.lower():
+                    matched_app = (app_name, 80)
+                    break
+        
         if matched_app is None:  # 如果没有匹配
             # 提供更详细的错误信息
             available_apps = list(apps_map.keys())[:5]  # 显示前5个可用应用
@@ -250,7 +331,7 @@ class Desktop:
         """切换应用程序 - 支持中文系统"""
         apps={app.name:app for app in [self.desktop_state.active_app]+self.desktop_state.apps if app is not None}  # 创建应用字典
         if not handle:  # 如果没有提供句柄
-            matched_app:Optional[tuple[str,float]]=process.extractOne(name,list(apps.keys()),score_cutoff=70)  # 模糊匹配应用名
+            matched_app:Optional[tuple[str,float]]=fuzzy_process.extractOne(name,list(apps.keys()),score_cutoff=70)  # 模糊匹配应用名
             if matched_app is None:  # 如果没有匹配
                 if self.is_chinese_system:
                     available_apps = list(apps.keys())[:3]  # 显示前3个可用应用

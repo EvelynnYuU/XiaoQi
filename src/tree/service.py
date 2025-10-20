@@ -61,12 +61,16 @@ class Tree:
                             scrollable_nodes.extend(scroll_nodes)  # 添加滚动节点
                     except Exception as e:  # 处理异常
                         retry_counts[app] += 1  # 增加重试计数
-                        print(f"处理节点 {app.Name} 时出错，重试次数 {retry_counts[app]}\n错误: {e}")
+                        try:
+                            app_name = app.Name
+                        except:
+                            app_name = "未知应用"
+                        print(f"处理节点 {app_name} 时出错，重试次数 {retry_counts[app]}\n错误: {e}")
                         if retry_counts[app] < THREAD_MAX_RETRIES:  # 如果未达到最大重试次数
                             new_future = executor.submit(self.get_nodes, app, self.desktop.is_app_browser(app))  # 重新提交任务
                             future_to_app[new_future] = app
                         else:
-                            print(f"节点 {app.Name} 在 {THREAD_MAX_RETRIES} 次重试后完全失败")
+                            print(f"节点 {app_name} 在 {THREAD_MAX_RETRIES} 次重试后完全失败")
         return interactive_nodes,informative_nodes,scrollable_nodes
 
     def get_nodes(self, node: Control, is_browser=False) -> tuple[list[TreeElementNode],list[TextElementNode],list[ScrollElementNode]]:
