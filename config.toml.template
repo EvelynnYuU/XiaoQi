@@ -1,0 +1,81 @@
+# Simple Agent 配置文件模板
+# 使用TOML格式进行配置管理
+# 复制此文件为 config.toml 并填入你的实际配置
+
+[app]
+name = "SimpleAgent"
+version = "1.0.0"
+debug = false
+log_level = "INFO"
+# log_file = ""  # 可选，留空表示不记录到文件
+
+[llm]
+# LLM配置
+model = "deepseek-v3.1"       # The LLM model to use
+base_url = "https://openai.qiniu.com/v1" # API endpoint URL
+api_key = "YOUR_API_KEY_HERE"                   # 请替换为你的API密钥
+max_tokens = 8192                          # Maximum number of tokens in the response
+temperature = 0.0
+timeout = 30
+max_retries = 3
+retry_delay = 1.0
+
+[agent]
+# Agent配置
+name = "SimpleAgent"
+description = "简化版AI助手"
+max_steps = 10
+max_memory = 50
+thinking_enabled = true
+auto_terminate = true
+verbose = true
+debug = false
+system_prompt_type = "basic_agent"
+# custom_system_prompt = ""  # 可选，留空表示使用默认提示词
+
+[tools]
+# 工具配置
+timeout = 30
+max_retries = 3
+retry_delay = 1.0
+
+[tools.windows]
+# Windows工具配置
+enabled = true
+safety_mode = true
+click_delay = 0.1
+type_delay = 0.1
+
+[tools.file]
+# 文件工具配置
+max_size = 10485760  # 10MB
+allowed_extensions = [".txt", ".py", ".json", ".md", ".toml", ".yaml", ".yml"]
+backup_enabled = true
+
+[prompts]
+# 提示词配置
+default_system_prompt = "basic_agent"
+default_agent_prompt = "thinking"
+
+[prompts.system]
+# 系统提示词配置
+basic_agent = "你是一个专业的AI助手，具有丰富的知识和经验，可以帮助用户解决各种问题。"
+windows_agent = "你是一个强大的AI助手，可以使用各种工具来帮助用户完成任务，包括Windows桌面自动化。"
+task_planner = "你是一个任务规划助手，负责将复杂任务分解为可执行的步骤。"
+error_handler = "你是一个错误处理助手，负责分析和解决执行过程中遇到的问题。"
+
+[prompts.agent]
+# Agent提示词配置
+thinking = "请分析当前情况并决定下一步行动。"
+tool_selection = "请根据当前任务选择合适的工具。"
+execution_plan = "请制定详细的执行计划。"
+error_recovery = "请处理执行过程中的错误。"
+completion_summary = "请总结任务执行结果。"
+
+[environment]
+# 环境变量配置
+# 这些值会覆盖配置文件中的设置
+# OPENAI_API_KEY = ""  # 必需
+# OPENAI_MODEL = ""    # 可选
+# AGENT_NAME = ""      # 可选
+# AGENT_MAX_STEPS = "" # 可选
