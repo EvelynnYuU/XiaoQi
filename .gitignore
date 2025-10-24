@@ -30,3 +30,5 @@ coverage.xml
 .env.*
 
 config/config.toml
+
+AGENTS.md

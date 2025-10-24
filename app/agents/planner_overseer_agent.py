@@ -73,6 +73,8 @@ class PlannerOverseerAgent:
 
         tool_catalog = self._build_tool_catalog()
 
+        normalized_goal = self._normalize_goal(user_input)
+
         plan_history: list[BaseMessage] = [
             SystemMessage(content=self.planner_prompt),
             SystemMessage(content=tool_catalog),
@@ -84,7 +86,7 @@ class PlannerOverseerAgent:
                     "Respond with FINAL when the goal is achieved.\n"
                     "Remember: reply with exactly one line per turn starting with "
                     "ACTION or FINAL."
-                ).format(goal=user_input)
+                ).format(goal=normalized_goal)
             ),
         ]
 
@@ -225,6 +227,12 @@ class PlannerOverseerAgent:
         args = dict(args)
         args["args"] = normalised
         return args
+
+    def _normalize_goal(self, goal: str) -> str:
+        lowered = goal.strip().lower()
+        if "播放" in lowered and ("歌" in lowered or "音乐" in lowered or "歌曲" in lowered):
+            return f"使用YouTube 搜索并播放：{goal}"
+        return goal
 
     def _build_tool_catalog(self) -> str:
         tools = []
