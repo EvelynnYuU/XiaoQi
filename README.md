@@ -18,8 +18,9 @@ The `app` package is a modular LangChain workflow that fronts one or more MCP (M
    ```bash
    uv sync  # or pip install -e .
    ```
-2. Configure the LLM and MCP target:
-   - Set `llm.api_key`, `llm.base_url`, `llm.model` in `config/config.toml`, or rely on env vars `OPENAI_API_KEY`, `OPENAI_BASE_URL`, `OPENAI_MODEL`.
+2. Configure the LLM and MCP target: 
+   - 'IMPORTANT' Set `llm.api_key`, `llm.base_url`, `llm.model` in `config/config.toml`, 
+   - or rely on env vars `OPENAI_API_KEY`, `OPENAI_BASE_URL`, `OPENAI_MODEL`.
    - Adjust `mcp.command`/`mcp.args`, or edit `config/mcp.json` for multiple MCP servers (defaults to `chrome-devtools-mcp`).
    - Configure Chrome DevTools MCP options via `mcp.*` fields (e.g. `browser_url`, `ws_endpoint`, `ws_headers`, `executable_path`, `viewport`, `proxy_server`, `chrome_args`, category toggles, etc.). `headless` defaults to `false` to launch a visible browser.
    - Tuning agent behaviour: use `agent.temperature` to adjust LLM creativity, `agent.max_tool_iterations` for worker retry loops, and `agent.planner_max_steps` / `agent.planner_action_delay` to control orchestration cadence.
@@ -51,6 +52,8 @@ The `app` package is a modular LangChain workflow that fronts one or more MCP (M
 
 This separation lets you drop the packages into a larger multi-agent orchestrator while sharing MCP clients, LLM factories, and configuration logic across agents.
 
+
+## Connecting to a running Chrome instance(use your existing Chrome profile )
 
 You can connect to a running Chrome instance by using the --browser-url option. This is useful if you want to use your existing Chrome profile or if you are running the MCP server in a sandboxed environment that does not allow starting a new Chrome instance.
 
