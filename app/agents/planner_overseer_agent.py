@@ -1,0 +1,238 @@
+"""Planner agent orchestrating the existing MCP agent."""
+
+from __future__ import annotations
+
+import asyncio
+import json
+from pathlib import Path
+from typing import Optional, Tuple
+
+from langchain_core.messages import AIMessage, BaseMessage, HumanMessage, SystemMessage
+
+from app.config_loader import AppSettings, load_config
+from app.config_loader.loader import ROOT_DIR
+from app.llm import create_chat_model
+from .mcp_agent import LangChainMCPAgent
+
+
+DEFAULT_PLANNER_SUPERVISOR_PROMPT = (
+    "You are the planning supervisor for an MCP automation worker. Analyse the goal, "
+    "decide which MCP tool is required for each step, and emit commands using the "
+    "following protocol:\n"
+    "- ACTION: <tool_name> | <json_arguments> | <short reason>\n"
+    "- FINAL: <succinct summary for the user once all actions are complete>\n"
+    "Rules:\n"
+    "1. Respond with exactly one line per turn starting with ACTION or FINAL.\n"
+    "2. Every ACTION must reference a tool from the catalog verbatim.\n"
+    "3. <json_arguments> must be valid JSON (use {} if no arguments are needed).\n"
+    "4. Include all required arguments listed in the tool catalog.\n"
+    "5. Avoid FINAL until observations confirm the actions succeeded.\n"
+    "Example:\n"
+    "ACTION: navigate | {\"url\": \"https://example.com\"} | open target site"
+)
+
+
+class PlannerOverseerAgent:
+    """Iteratively generates commands for the MCP agent until the goal is satisfied."""
+
+    def __init__(
+        self,
+        settings: Optional[AppSettings] = None,
+        *,
+        config_file: Optional[str] = None,
+        root_dir: Path = ROOT_DIR,
+    ) -> None:
+        config_path = None if config_file is None else Path(config_file)
+        self.settings = settings or load_config(config_path)
+
+        self.root_dir = root_dir
+        self.worker = LangChainMCPAgent(settings=self.settings, config_file=config_file)
+        self.planner_llm = create_chat_model(
+            self.settings.llm, temperature=self.settings.agent.temperature
+        )
+
+        self.max_steps = getattr(self.settings.agent, "planner_max_steps", 6) or 6
+        planner_prompt = getattr(self.settings.agent, "planner_prompt", None)
+        self.planner_prompt = planner_prompt or DEFAULT_PLANNER_SUPERVISOR_PROMPT
+        self.action_delay = max(
+            0.0, getattr(self.settings.agent, "planner_action_delay", 1.0)
+        )
+
+    async def setup(self) -> None:
+        await self.worker.setup()
+
+    async def arun(self, user_input: str) -> str:
+        await self.setup()
+
+        provider_error = getattr(self.worker.tool_provider, "setup_error", None)
+        if provider_error:
+            return (
+                "无法调用 MCP 自动化工具："
+                f"{provider_error}. 请检查网络或手动执行该任务。"
+            )
+
+        tool_catalog = self._build_tool_catalog()
+
+        plan_history: list[BaseMessage] = [
+            SystemMessage(content=self.planner_prompt),
+            SystemMessage(content=tool_catalog),
+            HumanMessage(
+                content=(
+                    "Goal: {goal}\n"
+                    "Provide iterative ACTION commands for the worker agent. "
+                    "After each command you will receive an Observation.\n"
+                    "Respond with FINAL when the goal is achieved.\n"
+                    "Remember: reply with exactly one line per turn starting with "
+                    "ACTION or FINAL."
+                ).format(goal=user_input)
+            ),
+        ]
+
+        observation: Optional[str] = None
+
+        for _ in range(1, self.max_steps + 1):
+            planner_response = await self.planner_llm.ainvoke(plan_history)
+            plan_history.append(planner_response)
+
+            planner_text = _message_to_text(planner_response)
+            if not planner_text:
+                observation = "Planner returned an empty response."
+                plan_history.append(HumanMessage(content=f"Observation: {observation}"))
+                continue
+
+            normalized = planner_text.strip()
+            upper = normalized.upper()
+
+            if upper.startswith("FINAL:"):
+                summary = normalized[len("FINAL:") :].strip()
+                if not summary:
+                    summary = observation or "No summary provided."
+                return summary
+
+            if upper.startswith("ACTION:"):
+                command = normalized[len("ACTION:") :].strip()
+                if not command:
+                    observation = "Planner produced an empty ACTION."
+                else:
+                    observation = await self._execute_action(command)
+                plan_history.append(HumanMessage(content=f"Observation: {observation}"))
+                continue
+
+            observation = (
+                "Planner response did not start with ACTION or FINAL. Please follow the "
+                "specified format."
+            )
+            plan_history.append(HumanMessage(content=f"Observation: {observation}"))
+
+        return observation or "Planner stopped without producing a final answer."
+
+    async def aclose(self) -> None:
+        await self.worker.aclose()
+
+    async def _execute_action(self, command: str) -> str:
+        try:
+            tool_name, args, reason = self._parse_action(command)
+        except ValueError as exc:
+            return f"Invalid ACTION format: {exc}"
+
+        tool = self.worker.tool_provider.get_tool(tool_name)
+        if not tool:
+            return f"Tool '{tool_name}' is not available. Replan with a valid tool."
+
+        schema_fields = getattr(getattr(tool, "args_schema", None), "model_fields", {})
+        missing = [
+            name
+            for name, field in schema_fields.items()
+            if field.is_required() and name not in args
+        ]
+        if missing:
+            return f"Tool '{tool_name}' missing required arguments: {missing}."
+
+        print(
+            f"[Planner] ACTION -> {tool_name} | args={args} | reason={reason}",
+            flush=True,
+        )
+
+        try:
+            result = await tool.ainvoke(args)
+        except Exception as exc:  # pragma: no cover - runtime tool errors
+            print(
+                f"[Planner] RESULT <- {tool_name} FAILED: {exc}",
+                flush=True,
+            )
+            return f"Tool '{tool_name}' failed with error: {exc}"
+
+        await asyncio.sleep(self.action_delay)
+
+        output = str(result).strip() or "Tool executed without textual output."
+        message = f"[{tool_name}]"
+        if reason:
+            message += f" ({reason})"
+        message += f" -> {output}"
+
+        print(f"[Planner] RESULT <- {tool_name} OK", flush=True)
+        return message
+
+    def _parse_action(self, command: str) -> Tuple[str, dict, str]:
+        parts = [part.strip() for part in command.split("|")]
+        if not parts or not parts[0]:
+            raise ValueError("missing tool name")
+
+        tool_name = parts[0]
+        args_chunk = parts[1] if len(parts) > 1 else "{}"
+        reason = parts[2] if len(parts) > 2 else ""
+
+        try:
+            args = json.loads(args_chunk) if args_chunk else {}
+            if not isinstance(args, dict):
+                raise ValueError("arguments JSON must decode to an object")
+        except json.JSONDecodeError as exc:
+            raise ValueError(f"invalid JSON arguments: {exc}") from exc
+
+        return tool_name, args, reason
+
+    def _build_tool_catalog(self) -> str:
+        tools = []
+        try:
+            tools = self.worker.tool_provider.get_tools()
+        except Exception:
+            tools = []
+
+        if not tools:
+            return "Tool catalog: no tools available."
+
+        entries = []
+        for tool in tools:
+            description = getattr(tool, "description", "") or "No description provided."
+            schema_fields = getattr(getattr(tool, "args_schema", None), "model_fields", {})
+            required = [name for name, field in schema_fields.items() if field.is_required()]
+            optional = [name for name, field in schema_fields.items() if not field.is_required()]
+            schema_summary = ""
+            if required or optional:
+                parts = []
+                if required:
+                    parts.append(f"required: {', '.join(required)}")
+                if optional:
+                    parts.append(f"optional: {', '.join(optional)}")
+                schema_summary = " (" + "; ".join(parts) + ")"
+
+            entries.append(f"- {tool.name}{schema_summary}: {description}")
+        return "Tool catalog:\n" + "\n".join(entries)
+
+
+def _message_to_text(message: BaseMessage) -> str:
+    if isinstance(message, AIMessage):
+        content = message.content
+    else:
+        content = getattr(message, "content", "")
+
+    if isinstance(content, str):
+        return content.strip()
+
+    parts = []
+    for item in content or []:
+        if isinstance(item, dict) and item.get("type") == "text":
+            value = item.get("text", "")
+            if value:
+                parts.append(value)
+    return "\n".join(parts).strip()

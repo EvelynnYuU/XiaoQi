@@ -1,0 +1,35 @@
+# Copy this file to `config/config.toml` and fill in required values.
+
+[agent]
+system_prompt = "You are an MCP automation worker. Invoke at least one MCP tool for every task before composing the final answer. Summarise results after the tool completes. If no tool is appropriate, explain why."
+# planner_prompt = "Optional planner override"
+planner_max_steps = 6
+planner_action_delay = 1.0
+# temperature = 0.0
+# max_tool_iterations = 5
+
+[llm]
+model = "your-model-name"
+base_url = "https://your-openai-compatible-endpoint"
+api_key = "REPLACE_WITH_API_KEY"
+
+[mcp]
+command = "npx"
+args = ["-y", "chrome-devtools-mcp@latest"]
+config_file = "config/mcp.json"
+default_server = "chrome-devtools"
+headless = false
+# browser_url = "http://127.0.0.1:9222"
+# ws_endpoint = "ws://127.0.0.1:9222/devtools/browser/<id>"
+# ws_headers = { Authorization = "Bearer token" }
+# executable_path = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
+# isolated = true
+# channel = "stable"
+# log_file = "logs/chrome-devtools.log"
+# viewport = "1280x720"
+# proxy_server = "http://proxy.example.com:8080"
+# accept_insecure_certs = true
+# chrome_args = ["--auto-open-devtools-for-tabs"]
+# category_emulation = true
+# category_performance = true
+# category_network = true
