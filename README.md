@@ -35,12 +35,7 @@ The `app` package is a modular LangChain workflow that fronts one or more MCP (M
    ```bash
    uv run app --agent mcp
    ```
-   快速调试/故障隔离：planner 流程（LLM 决策、多次 ACTION）出错时，可以用 uv run
-    app --agent mcp 直接驱动基础 MCP agent，验证工具链本身是否可用。
-  单步手工控制：在不需要规划的场景（仅执行一次操作）时更方便；Planner 的约束会强
-    制 JSON 指令和延迟，反而拖慢。
-  回退通道：未来扩展或出现网络问题（如 planner 生成格式错误）时，保留最小可行代
-    理有助于快速切换/发布 hotfix。
+
    Use the planner-over-worker agent (planner issues sequential commands to the MCP worker):
    ```bash
    uv run app --agent planner
@@ -55,3 +50,44 @@ The `app` package is a modular LangChain workflow that fronts one or more MCP (M
 4. **Custom Config** – Extend `config_loader` models or provide your own loader; `LangChainToolAgent` only needs an LLM instance + provider.
 
 This separation lets you drop the packages into a larger multi-agent orchestrator while sharing MCP clients, LLM factories, and configuration logic across agents.
+
+
+You can connect to a running Chrome instance by using the --browser-url option. This is useful if you want to use your existing Chrome profile or if you are running the MCP server in a sandboxed environment that does not allow starting a new Chrome instance.
+
+Step 1: Configure the MCP client
+
+Add the --browser-url option to your MCP client configuration. The value of this option should be the URL of the running Chrome instance. http://127.0.0.1:9222 is a common default.
+```bash
+
+{
+  "mcpServers": {
+    "chrome-devtools": {
+      "command": "npx",
+      "args": [
+        "chrome-devtools-mcp@latest",
+        "--browser-url=http://127.0.0.1:9222"
+      ]
+    }
+  }
+}
+
+```
+
+Step 2: Start the Chrome browser
+
+macOS
+   ```bash
+
+/Applications/Google\ Chrome.app/Contents/MacOS/Google\ Chrome --remote-debugging-port=9222 --user-data-dir=/tmp/chrome-profile-stable
+   ```
+
+Linux
+   ```bash
+
+/usr/bin/google-chrome --remote-debugging-port=9222 --user-data-dir=/tmp/chrome-profile-stable
+   ```
+Windows
+   ```bash
+"C:\Program Files\Google\Chrome\Application\chrome.exe" --remote-debugging-port=9222 --user-data-dir="%TEMP%\chrome-profile-stable"
+   ```
+

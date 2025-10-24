@@ -139,6 +139,8 @@ class PlannerOverseerAgent:
         if not tool:
             return f"Tool '{tool_name}' is not available. Replan with a valid tool."
 
+        args = self._normalise_tool_args(tool_name, args)
+
         schema_fields = getattr(getattr(tool, "args_schema", None), "model_fields", {})
         missing = [
             name
@@ -190,6 +192,39 @@ class PlannerOverseerAgent:
             raise ValueError(f"invalid JSON arguments: {exc}") from exc
 
         return tool_name, args, reason
+
+    def _normalise_tool_args(self, tool_name: str, args: dict) -> dict:
+        """Coerce tool arguments into expected shapes for common tools."""
+        if tool_name != "evaluate_script":
+            return args
+
+        payload = args.get("args")
+        if payload is None:
+            return args
+
+        normalised = []
+
+        if isinstance(payload, dict):
+            for key, value in payload.items():
+                normalised.append({"name": key, "value": value})
+        elif isinstance(payload, list):
+            for item in payload:
+                if isinstance(item, dict):
+                    if "name" in item and "value" in item:
+                        normalised.append(item)
+                    elif len(item) == 1:
+                        k, v = next(iter(item.items()))
+                        normalised.append({"name": k, "value": v})
+                    else:
+                        normalised.append(item)
+                else:
+                    normalised.append({"value": item})
+        else:
+            normalised.append({"value": payload})
+
+        args = dict(args)
+        args["args"] = normalised
+        return args
 
     def _build_tool_catalog(self) -> str:
         tools = []
