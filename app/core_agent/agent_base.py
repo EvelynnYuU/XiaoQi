@@ -4,7 +4,9 @@ from __future__ import annotations
 
 from abc import ABC, abstractmethod
 from dataclasses import dataclass
-from typing import Dict, List, Optional, Sequence
+import json
+import re
+from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 from langchain_core.messages import (
     AIMessage,
@@ -128,6 +130,25 @@ class LangChainToolAgent:
 
             tool_calls = response.tool_calls or []
             if not tool_calls:
+                text_preview = _extract_text(response) or "<no text>"
+                print(
+                    f"[ToolAgent] Iteration {iteration}: LLM response without tool -> {text_preview}",
+                    flush=True,
+                )
+                tool_reference = self._detect_tool_reference(text_preview)
+                inline_call = self._parse_inline_tool_call(text_preview, tool_reference)
+                if inline_call:
+                    inline_tool_name, inline_args = inline_call
+                    print(
+                        f"[ToolAgent] Iteration {iteration}: auto-invoking '{inline_tool_name}' with args {inline_args}.",
+                        flush=True,
+                    )
+                    tool_output = await self._invoke_tool_by_name(inline_tool_name, inline_args)
+                    self.history.append(
+                        ToolMessage(content=str(tool_output), tool_call_id=f"inline-{iteration}")
+                    )
+                    used_tool = True
+                    continue
                 if not self._require_tool_usage:
                     print(
                         f"[ToolAgent] Iteration {iteration}: no tools required; returning final response.",
@@ -141,11 +162,17 @@ class LangChainToolAgent:
                     )
                     return _extract_text(response)
 
-                reminder = (
-                    "Reminder: You must invoke one of the available MCP tools before "
-                    "providing the final answer. Identify the appropriate tool and "
-                    "call it now."
-                )
+                if tool_reference:
+                    reminder = (
+                        f"You mentioned the tool '{tool_reference}' in text but did not invoke it. "
+                        "Use the structured tool-call interface now; respond only with a tool call until one succeeds."
+                    )
+                else:
+                    reminder = (
+                        "Reminder: You must invoke one of the available tools before "
+                        "providing the final answer. Identify the appropriate tool and "
+                        "call it now."
+                    )
                 print(
                     f"[ToolAgent] Iteration {iteration}: no tool calls yet; issuing reminder.",
                     flush=True,
@@ -192,6 +219,68 @@ class LangChainToolAgent:
         self.llm_with_tools = None
         self._tool_map = {}
         self._require_tool_usage = False
+
+    async def _invoke_tool_by_name(self, name: str, args: Dict[str, Any]) -> str:
+        tool = self.tool_provider.get_tool(name)
+        if not tool:
+            return f"Requested tool '{name}' is unavailable."
+        result = await tool.ainvoke(args)
+        text = str(result).strip()
+        return text or f"Tool '{name}' completed without textual output."
+
+    def _parse_inline_tool_call(
+        self, text: str, tool_name: Optional[str]
+    ) -> Optional[Tuple[str, Dict[str, Any]]]:
+        if not text:
+            return None
+
+        pattern = re.compile(r"```(?:json)?\s*(\{.*?\})\s*```", re.DOTALL)
+        match = pattern.search(text)
+        if match:
+            payload = match.group(1)
+        else:
+            brace = re.search(r"\{.*\}", text, re.DOTALL)
+            if not brace:
+                return None
+            payload = brace.group(0)
+
+        try:
+            data = json.loads(payload)
+        except json.JSONDecodeError:
+            return None
+
+        if not isinstance(data, dict):
+            return None
+
+        candidates: List[Tuple[str, BaseTool]]
+        if tool_name:
+            tool = self.tool_provider.get_tool(tool_name)
+            candidates = [(tool_name, tool)] if tool else []
+        else:
+            candidates = list(self._tool_map.items())
+
+        for candidate_name, tool in candidates:
+            if not tool:
+                continue
+
+            args_schema = getattr(tool, "args_schema", None)
+            validator = getattr(args_schema, "model_validate", None)
+            if callable(validator):
+                try:
+                    validated = validator(data)  # type: ignore[misc]
+                except Exception:
+                    continue
+                return candidate_name, validated.model_dump()
+            return candidate_name, data
+
+        return None
+
+    def _detect_tool_reference(self, text: str) -> Optional[str]:
+        lowered = text.lower()
+        for name in self._tool_map.keys():
+            if name and name.lower() in lowered:
+                return name
+        return None
 
 
 @dataclass(frozen=True)

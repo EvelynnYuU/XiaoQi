@@ -7,13 +7,14 @@ import asyncio
 from pathlib import Path
 from typing import Any, Dict, Optional, Type
 
-from app.agents import LangChainMCPAgent, PlannerOverseerAgent
+from app.agents import LangChainMCPAgent, LocalToolsAgent, PlannerOverseerAgent
 from app.config_loader import AppSettings, load_config
 
 
 AgentClass = Type[Any]
 
 AGENT_REGISTRY: Dict[str, AgentClass] = {
+    "local": LocalToolsAgent,
     "mcp": LangChainMCPAgent,
     "planner": PlannerOverseerAgent,
 }
@@ -52,7 +53,7 @@ def parse_args() -> argparse.Namespace:
         "--agent",
         default="planner",
         choices=sorted(AGENT_REGISTRY.keys()),
-        help="Agent identifier (default: mcp)",
+        help="Agent identifier (default: planner)",
     )
     parser.add_argument(
         "--config",

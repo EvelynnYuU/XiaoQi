@@ -92,11 +92,16 @@ class PlannerOverseerAgent:
 
         observation: Optional[str] = None
 
-        for _ in range(1, self.max_steps + 1):
+        for step in range(1, self.max_steps + 1):
             planner_response = await self.planner_llm.ainvoke(plan_history)
             plan_history.append(planner_response)
 
             planner_text = _message_to_text(planner_response)
+            log_text = planner_text.strip() if planner_text else "<empty response>"
+            print(
+                f"[Planner] Step {step} -> {log_text}",
+                flush=True,
+            )
             if not planner_text:
                 observation = "Planner returned an empty response."
                 plan_history.append(HumanMessage(content=f"Observation: {observation}"))
@@ -230,8 +235,8 @@ class PlannerOverseerAgent:
 
     def _normalize_goal(self, goal: str) -> str:
         lowered = goal.strip().lower()
-        if "播放" in lowered and ("歌" in lowered or "音乐" in lowered or "歌曲" in lowered):
-            return f"使用YouTube 搜索并播放：{goal}"
+        if "播放" in lowered or "歌" in lowered or "音乐" in lowered or "歌曲" in lowered:
+            return f"Use YouTube to achieve：{goal}"
         return goal
 
     def _build_tool_catalog(self) -> str:

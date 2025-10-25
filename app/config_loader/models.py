@@ -20,6 +20,13 @@ class AgentSettings(BaseModel):
             "tool is appropriate, explain why before asking for clarification."
         )
     )
+    local_system_prompt: Optional[str] = Field(
+        default=None,
+        description=(
+            "Optional override used by LocalToolsAgent so it can describe local "
+            "tools instead of the MCP-focused default prompt."
+        ),
+    )
     planner_prompt: Optional[str] = Field(default=None)
     executor_prompt: Optional[str] = Field(default=None)
     planner_max_steps: int = Field(default=6, ge=1, le=20)
