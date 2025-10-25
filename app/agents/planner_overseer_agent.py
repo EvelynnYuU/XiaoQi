@@ -5,14 +5,30 @@ from __future__ import annotations
 import asyncio
 import json
 from pathlib import Path
-from typing import Optional, Tuple
+from typing import Callable, Dict, Optional, Tuple
 
 from langchain_core.messages import AIMessage, BaseMessage, HumanMessage, SystemMessage
 
 from app.config_loader import AppSettings, load_config
 from app.config_loader.loader import ROOT_DIR
 from app.llm import create_chat_model
+from .local_agent import LocalToolsAgent
 from .mcp_agent import LangChainMCPAgent
+
+
+class BaseWorkerAgent:
+    async def setup(self) -> None:  # pragma: no cover - interface placeholder
+        raise NotImplementedError
+
+    async def arun(self, user_input: str) -> str:  # pragma: no cover
+        raise NotImplementedError
+
+    async def aclose(self) -> None:  # pragma: no cover
+        raise NotImplementedError
+
+    @property
+    def tool_provider(self):  # pragma: no cover
+        raise NotImplementedError
 
 
 DEFAULT_PLANNER_SUPERVISOR_PROMPT = (
@@ -27,9 +43,13 @@ DEFAULT_PLANNER_SUPERVISOR_PROMPT = (
     "3. <json_arguments> must be valid JSON (use {} if no arguments are needed).\n"
     "4. Include all required arguments listed in the tool catalog.\n"
     "5. Avoid FINAL until observations confirm the actions succeeded.\n"
+    "When the goal requires local filesystem actions (read/write/list files), use the `file_ops` tool provided by the local worker.\n"
     "Example:\n"
     "ACTION: navigate | {\"url\": \"https://example.com\"} | open target site"
 )
+
+
+WorkerFactory = Callable[[AppSettings, Optional[str], Path], BaseWorkerAgent]
 
 
 class PlannerOverseerAgent:
@@ -41,12 +61,17 @@ class PlannerOverseerAgent:
         *,
         config_file: Optional[str] = None,
         root_dir: Path = ROOT_DIR,
+        worker_factories: Optional[Dict[str, WorkerFactory]] = None,
     ) -> None:
         config_path = None if config_file is None else Path(config_file)
         self.settings = settings or load_config(config_path)
 
         self.root_dir = root_dir
-        self.worker = LangChainMCPAgent(settings=self.settings, config_file=config_file)
+        self.worker_factories: Dict[str, WorkerFactory] = worker_factories or self._default_worker_factories()
+        self.config_file = config_file
+        self._workers: Dict[str, BaseWorkerAgent] = {}
+        self._tool_worker_map: Dict[str, str] = {}
+        self._active_worker_key = "mcp"
         self.planner_llm = create_chat_model(
             self.settings.llm, temperature=self.settings.agent.temperature
         )
@@ -59,12 +84,17 @@ class PlannerOverseerAgent:
         )
 
     async def setup(self) -> None:
-        await self.worker.setup()
+        await self._ensure_worker(self._active_worker_key)
 
     async def arun(self, user_input: str) -> str:
         await self.setup()
 
-        provider_error = getattr(self.worker.tool_provider, "setup_error", None)
+        for key in self.worker_factories.keys():
+            await self._ensure_worker(key)
+        self._rebuild_tool_routing()
+
+        worker = self._workers[self._active_worker_key]
+        provider_error = getattr(worker.tool_provider, "setup_error", None)
         if provider_error:
             return (
                 "无法调用 MCP 自动化工具："
@@ -134,7 +164,52 @@ class PlannerOverseerAgent:
         return observation or "Planner stopped without producing a final answer."
 
     async def aclose(self) -> None:
-        await self.worker.aclose()
+        for agent in self._workers.values():
+            await agent.aclose()
+        self._workers.clear()
+
+    async def _ensure_worker(self, key: str) -> None:
+        if key in self._workers:
+            return
+
+        factory = self.worker_factories.get(key)
+        if not factory:
+            raise ValueError(f"No worker factory registered for key '{key}'")
+
+        worker = factory(self.settings, self.config_file, self.root_dir)
+        await worker.setup()
+        self._workers[key] = worker
+
+    async def _resolve_worker_for_tool(self, tool_name: str) -> BaseWorkerAgent:
+        key = self._tool_worker_map.get(tool_name)
+        if not key:
+            if tool_name == "file_ops" and "local" in self.worker_factories:
+                key = "local"
+            else:
+                key = self._active_worker_key
+        await self._ensure_worker(key)
+        return self._workers[key]
+
+    def _rebuild_tool_routing(self) -> None:
+        mapping: Dict[str, str] = {}
+        for key, worker in self._workers.items():
+            try:
+                tools = worker.tool_provider.get_tools()
+            except Exception:
+                continue
+            for tool in tools:
+                mapping[tool.name] = key
+        self._tool_worker_map = mapping
+
+    def _default_worker_factories(self) -> Dict[str, WorkerFactory]:
+        return {
+            "mcp": lambda settings, cfg, root: LangChainMCPAgent(
+                settings=settings, config_file=cfg
+            ),
+            "local": lambda settings, cfg, root: LocalToolsAgent(
+                settings=settings, config_file=cfg, root_dir=root
+            ),
+        }
 
     async def _execute_action(self, command: str) -> str:
         try:
@@ -142,7 +217,8 @@ class PlannerOverseerAgent:
         except ValueError as exc:
             return f"Invalid ACTION format: {exc}"
 
-        tool = self.worker.tool_provider.get_tool(tool_name)
+        worker = await self._resolve_worker_for_tool(tool_name)
+        tool = worker.tool_provider.get_tool(tool_name)
         if not tool:
             return f"Tool '{tool_name}' is not available. Replan with a valid tool."
 
@@ -240,31 +316,35 @@ class PlannerOverseerAgent:
         return goal
 
     def _build_tool_catalog(self) -> str:
-        tools = []
-        try:
-            tools = self.worker.tool_provider.get_tools()
-        except Exception:
-            tools = []
-
-        if not tools:
-            return "Tool catalog: no tools available."
-
         entries = []
-        for tool in tools:
-            description = getattr(tool, "description", "") or "No description provided."
-            schema_fields = getattr(getattr(tool, "args_schema", None), "model_fields", {})
-            required = [name for name, field in schema_fields.items() if field.is_required()]
-            optional = [name for name, field in schema_fields.items() if not field.is_required()]
-            schema_summary = ""
-            if required or optional:
-                parts = []
-                if required:
-                    parts.append(f"required: {', '.join(required)}")
-                if optional:
-                    parts.append(f"optional: {', '.join(optional)}")
-                schema_summary = " (" + "; ".join(parts) + ")"
+        for key, worker in self._workers.items():
+            try:
+                tools = worker.tool_provider.get_tools()
+            except Exception:
+                tools = []
 
-            entries.append(f"- {tool.name}{schema_summary}: {description}")
+            if not tools:
+                continue
+
+            entries.append(f"Worker '{key}' tools:")
+            for tool in tools:
+                description = getattr(tool, "description", "") or "No description provided."
+                schema_fields = getattr(getattr(tool, "args_schema", None), "model_fields", {})
+                required = [name for name, field in schema_fields.items() if field.is_required()]
+                optional = [name for name, field in schema_fields.items() if not field.is_required()]
+                schema_summary = ""
+                if required or optional:
+                    parts = []
+                    if required:
+                        parts.append(f"required: {', '.join(required)}")
+                    if optional:
+                        parts.append(f"optional: {', '.join(optional)}")
+                    schema_summary = " (" + "; ".join(parts) + ")"
+
+                entries.append(f"- {tool.name}{schema_summary}: {description}")
+
+        if not entries:
+            return "Tool catalog: no tools available."
         return "Tool catalog:\n" + "\n".join(entries)
 
 
