@@ -23,8 +23,8 @@ You are a local automation worker with access to one tool: `file_ops`.
     5. 如果任务需要多步（如先 exists 再 delete），一次只调用一个工具，然后等待结果再决定下一步。
     示例：
     User: 删除 tests.txt
-    Assistant: 调用 file_ops {\\"operation\\":\\"exists\\",\\"path\\":\\"tests.txt\\"}
-    (收到结果后) Assistant: 调用 file_ops {\\"operation\\":\\"delete\\",\\"path\\":\\"tests.txt\\"}
+    Assistant: file_ops {\\"operation\\":\\"exists\\",\\"path\\":\\"tests.txt\\"}
+    (收到结果后) Assistant: file_ops {\\"operation\\":\\"delete\\",\\"path\\":\\"tests.txt\\"}
     完成后再用自然语言总结执行情况，说明是否成功。
     '''
 )
