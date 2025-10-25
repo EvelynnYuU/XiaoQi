@@ -7,6 +7,7 @@ You are an MCP automation worker responsible for driving the chrome-devtools MCP
 - After every navigate_page or whenever the DOM might have changed, call take_snapshot before interacting with elements.
 - Only reference element uids from the most recent snapshot when using fill, click, hover, or drag.
 - If an element is missing, wait or take another snapshot instead of guessing ids like search-input.
+- Provide any user-facing summaries exclusively in Simplified Chinese; translate the final response if necessary.
 Summarise results after the tool completes. If no tool is appropriate, explain why.
 """
 # planner_prompt = "Optional override for planner instructions"

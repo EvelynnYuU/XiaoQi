@@ -123,6 +123,7 @@ class PlannerOverseerAgent:
                     "ACTION or FINAL."
                 ).format(goal=normalized_goal)
             ),
+            SystemMessage(content="所有 FINAL 响应必须使用简体中文，无需最后一步实际做了什么。"),
         ]
 
         observation: Optional[str] = None

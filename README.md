@@ -2,15 +2,10 @@
 
 The `app` package is a modular LangChain workflow that fronts one or more MCP (Model Context Protocol) servers. The codebase is organized into small, reusable packages so new agents, providers, or configuration backends can be added without touching the core logic.
 
-## Package Layout
+## Demo Videos
 
-- `app/config_loader/` – Pydantic models and TOML/JSON loaders. Handles LLM and MCP configuration (including optional `config/mcp.json`).
-- `app/llm/` – Factories for chat models; currently wraps `ChatOpenAI` with env-variable overrides.
-- `app/core_agent/` – Framework-agnostic LangChain loops (`LangChainToolAgent` for single-role automation, `MultiRoleReActAgent` retained for future multi-role scenarios) plus the shared `BaseToolProvider` interface.
-- `app/providers/mcp/` – MCP-specific tooling: stdio client, schema→Pydantic conversion, and a provider that exposes remote tools as LangChain `BaseTool`s.
-- `app/agents/` – Concrete agent implementations: `LangChainMCPAgent` wires config, LLM, and the MCP provider into `LangChainToolAgent`; `PlannerOverseerAgent` keeps an iterative planner loop that directs the MCP agent command-by-command.
-- `app/cli/` – Command-line entry points (`app`) with an agent registry (`--agent` flag) ready for expansion.
-- `config/` – Default config files (`config.toml`, `mcp.json`).
+- [Screen Recording 2025-10-26 at 03.25.00.mov](demo_video/Screen%20Recording%202025-10-26%20at%2003.25.00.mov) – Usecase 1
+- [Screen Recording 2025-10-26 at 03.27.18.mov](demo_video/Screen%20Recording%202025-10-26%20at%2003.27.18.mov) – Usecase 2
 
 ## Quick Start
 
@@ -18,49 +13,37 @@ The `app` package is a modular LangChain workflow that fronts one or more MCP (M
    ```bash
    uv sync  # or pip install -e .
    ```
+
 2. Configure the LLM and MCP target: 
    - 'IMPORTANT' Set `llm.api_key`, `llm.base_url`, `llm.model` in `config/config.toml`, 
    - or rely on env vars `OPENAI_API_KEY`, `OPENAI_BASE_URL`, `OPENAI_MODEL`.
-   - Adjust `mcp.command`/`mcp.args`, or edit `config/mcp.json` for multiple MCP servers (defaults to `chrome-devtools-mcp`).
-   - Configure Chrome DevTools MCP options via `mcp.*` fields (e.g. `browser_url`, `ws_endpoint`, `ws_headers`, `executable_path`, `viewport`, `proxy_server`, `chrome_args`, category toggles, etc.). `headless` defaults to `false` to launch a visible browser.
-   - Use `agent.system_prompt` to fine-tune the MCP worker (e.g., enforce `take_snapshot` before `fill`/`click`). Use `agent.local_system_prompt` to constrain the local `file_ops` agent separately. The planner prompt can remain on defaults; targeted instructions are injected through worker prompts and per-tool hints in the catalog.
-   - Tuning agent behaviour: use `agent.temperature` to adjust LLM creativity, `agent.max_tool_iterations` for worker retry loops, and `agent.planner_max_steps` / `agent.planner_action_delay` to control orchestration cadence.
-3. Run the agent (defaults to the planner-over-worker automation):
-   ```bash
-   uv run app
-   ```
-   Override the agent or config file at runtime:
-   ```bash
-   uv run app --agent planner --config /path/to/config.toml
-   ```
-   Use the single-pass MCP worker:
-   ```bash
-   uv run app --agent mcp
-   ```
+  
+3. Run the project
 
-   Use the planner-over-worker agent (planner issues sequential commands to the MCP worker):
-   ```bash
-   uv run app --agent planner
-   ```
-   Planner actions follow `ACTION: <tool_name> | <json_args> | <reason>` so the orchestrator can invoke MCP tools directly.
+   Run the agent via terminal:
+      ```bash
+      uv run app
+      ```
 
-## Extending to Multiple Agents
+   or 
 
-1. **New Tool Provider** – Implement `BaseToolProvider` (reuse `providers/mcp` as reference). Expose domain-specific tools or aggregate several MCP servers.
-2. **New Agent** – Create a module under `agents/` that instantiates `LangChainToolAgent` (and layer in multi-role behaviour via `MultiRoleReActAgent` only if you need it later) with the provider + desired system prompt.
-3. **Register for CLI** – Add the new agent class to `cli/main.py::AGENT_REGISTRY` so it can be launched via `--agent my-agent`.
-4. **Custom Config** – Extend `config_loader` models or provide your own loader; `LangChainToolAgent` only needs an LLM instance + provider.
+   Launch the web console:
+      ```bash
+      uv run python -m uvicorn app.api.server:app --reload --port 8000
+      ```
+   - Visit `http://127.0.0.1:8000/`.
 
-This separation lets you drop the packages into a larger multi-agent orchestrator while sharing MCP clients, LLM factories, and configuration logic across agents.
+   - This serves the same static assets (including ASR/TTS controls) when you only need the front-end; pair it with the FastAPI backend if you still want streaming logs.
+   - Install Flask once via `uv add flask` or `pip install flask` before running the snippet.
 
+## Connecting to a running Chrome instance to use your existing Chrome profile
 
-## Connecting to a running Chrome instance(use your existing Chrome profile )
-
-You can connect to a running Chrome instance by using the --browser-url option. This is useful if you want to use your existing Chrome profile or if you are running the MCP server in a sandboxed environment that does not allow starting a new Chrome instance.
+You can connect to a running Chrome instance by using the --browser-url option. This is useful if you want to use your existing Chrome profile to enjoy perfect AI workflow.
 
 Step 1: Configure the MCP client
 
 Add the --browser-url option to your MCP client configuration. The value of this option should be the URL of the running Chrome instance. http://127.0.0.1:9222 is a common default.
+
 ```bash
 
 {
@@ -81,16 +64,40 @@ Step 2: Start the Chrome browser
 
 macOS
    ```bash
-
 /Applications/Google\ Chrome.app/Contents/MacOS/Google\ Chrome --remote-debugging-port=9222 --user-data-dir=/tmp/chrome-profile-stable
    ```
 
 Linux
    ```bash
-
 /usr/bin/google-chrome --remote-debugging-port=9222 --user-data-dir=/tmp/chrome-profile-stable
    ```
+
 Windows
    ```bash
 "C:\Program Files\Google\Chrome\Application\chrome.exe" --remote-debugging-port=9222 --user-data-dir="%TEMP%\chrome-profile-stable"
    ```
+
+## Package Layout
+
+- `app/config_loader/` – Pydantic models and TOML/JSON loaders; looks for `config/config.toml` plus optional `config/mcp.json`.
+- `app/llm/` – Chat model factories; wraps `ChatOpenAI` while allowing env overrides and temperature tweaks.
+- `app/core_agent/` – Framework-agnostic loops (`LangChainToolAgent`, `MultiRoleReActAgent`) and the shared `BaseToolProvider` contract.
+- `app/providers/mcp/` – Chrome DevTools MCP client, schema→Pydantic conversion helpers, and LangChain tool adapters.
+- `app/providers/local/` – Minimal local tool provider used in tests and future offline automation.
+- `app/agents/` – Production-ready agents: the MCP worker and the planner-over-worker orchestrator.
+- `app/api/` – FastAPI app (`app.api.server`) that exposes `/api/chat`, `/api/stream/{session}`, `/api/session/{session}` plus serves static assets.
+- `app/cli/` – Command-line entry points (`uv run app`) with the agent registry wired to `planner`, `mcp`, etc.
+- `web/` – Static frontend (HTML/CSS/JS) with chat/log panels, pause controls, and browser-based ASR/TTS for demos.
+- `demo_video/` – Recorded `.mov` walkthroughs referenced in this README for quick previews.
+- `config/` – Default config templates (`config_template.toml`, `mcp.json`).
+
+
+
+## Web Console Highlights
+
+- Static UI lives in `web/` and focuses on a two-panel experience (chat history plus live logs) with pause & clear buttons for demos.
+- `web/assets/app.js` implements ASR via the browser Web Speech API (语音按钮 → `SpeechRecognition`) and TTS via `SpeechSynthesisUtterance` so every agent reply can be spoken aloud.
+- SSE-driven logging means tool traces appear instantly in the log panel while the chat transcript stays clean for user/agent exchanges.
+- The voice workflow falls back gracefully when a browser lacks speech APIs—buttons disable themselves and text input remains available.
+
+

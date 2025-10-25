@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="zh-Hans">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Ming的AI Agent 控制台</title>
+    <link rel="stylesheet" href="assets/style.css" />
+  </head>
+  <body>
+    <div class="app-shell">
+      <header>
+        <h1>Ming的AI Agent 控制台</h1>
+        <p class="subtitle">通过文本或语音发起新任务。</p>
+      </header>
+
+      <main>
+      
+
+        <section class="dialog-panel">
+          <div class="chat-header">
+            <div>
+              <h3>对话框</h3>
+              <p>记录用户指令与 Agent 最终回复，底部支持文本或语音输入。</p>
+            </div>
+            <button id="pause-btn" class="ghost-btn" type="button">暂停会话</button>
+          </div>
+          <div id="chat-messages" class="chat-messages">
+            <div class="chat-placeholder">暂无对话。发送指令或使用语音开始。</div>
+          </div>
+          <div class="chat-controls">
+            <label for="user-input">指令：</label>
+            <textarea id="user-input" rows="4" placeholder="例如：播放薛之谦 其实"></textarea>
+            <div class="chat-actions">
+              <button id="send-btn" type="button">发送</button>
+              <button id="voice-btn" type="button" title="语音转文字 (浏览器 Web Speech)">🎙️ 语音输入</button>
+            </div>
+            <p class="hint">提示：Ctrl/⌘ + Enter 快速发送；语音识别完成后自动提交。</p>
+          </div>
+        </section>
+
+        <section class="log-panel">
+          <div class="log-header">
+            <span>运行日志</span>
+            <button id="clear-log" type="button">清空</button>
+          </div>
+          <div id="log-stream" class="log-stream" aria-live="polite"></div>
+        </section>
+      </main>
+    </div>
+
+    <script src="assets/app.js"></script>
+  </body>
+</html>
