@@ -4,8 +4,8 @@ The `app` package is a modular LangChain workflow that fronts one or more MCP (M
 
 ## Demo Videos
 
-- [Screen Recording 2025-10-26 at 03.25.00.mov](demo_video/Screen%20Recording%202025-10-26%20at%2003.25.00.mov) – Usecase 1
-- [Screen Recording 2025-10-26 at 03.27.18.mov](demo_video/Screen%20Recording%202025-10-26%20at%2003.27.18.mov) – Usecase 2
+- [Autoplay_music.mov](demo_video/Screen%20Recording%202025-10-26%20at%2003.25.00.mov) – Usecase 1
+- [Search_for_weather_write_to_file_.mov](demo_video/Screen%20Recording%202025-10-26%20at%2003.27.18.mov) – Usecase 2
 
 ## Quick Start
 
@@ -14,10 +14,13 @@ The `app` package is a modular LangChain workflow that fronts one or more MCP (M
    uv sync  # or pip install -e .
    ```
 
-2. Configure the LLM and MCP target: 
+2. Configure the LLM and TIPS: 
    - 'IMPORTANT' Set `llm.api_key`, `llm.base_url`, `llm.model` in `config/config.toml`, 
-   - or rely on env vars `OPENAI_API_KEY`, `OPENAI_BASE_URL`, `OPENAI_MODEL`.
-  
+   - Or rely on env vars `OPENAI_API_KEY`, `OPENAI_BASE_URL`, `OPENAI_MODEL`.
+   - We recommend using DeepSeek-V3 as llm.model.
+   - We default to using Apple Music to achieve autoplaying music.
+   - We do not guarantee that the operations demonstrated in the demo can be replicated when using other models or other music streaming platforms.
+
 3. Run the project
 
    Run the agent via terminal:
