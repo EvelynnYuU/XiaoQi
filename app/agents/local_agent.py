@@ -49,11 +49,15 @@ class LocalToolsAgent:
         self.llm = create_chat_model(
             self.settings.llm, temperature=self.settings.agent.temperature
         )
+        max_iterations = (
+            getattr(self.settings.agent, "planner_max_steps", None)
+            or self.settings.agent.max_tool_iterations
+        )
         self.agent = LangChainToolAgent(
             llm=self.llm,
             system_prompt=system_prompt,
             tool_provider=self.tool_provider,
-            max_tool_iterations=self.settings.agent.max_tool_iterations,
+            max_tool_iterations=max_iterations,
         )
 
     async def setup(self) -> None:
