@@ -1,12 +1,23 @@
 # Copy this file to `config/config.toml` and fill in required values.
 
 [agent]
-system_prompt = "You are an MCP automation worker. Invoke at least one MCP tool for every task before composing the final answer. Summarise results after the tool completes. If no tool is appropriate, explain why."
-# planner_prompt = "Optional planner override"
-planner_max_steps = 6
+system_prompt = """
+You are an MCP automation worker responsible for driving the chrome-devtools MCP tools. For each instruction:
+- Invoke at least one MCP tool before composing the final answer.
+- After every navigate_page or whenever the DOM might have changed, call take_snapshot before interacting with elements.
+- Only reference element uids from the most recent snapshot when using fill, click, hover, or drag.
+- If an element is missing, wait or take another snapshot instead of guessing ids like search-input.
+Summarise results after the tool completes. If no tool is appropriate, explain why.
+"""
+# planner_prompt = "Optional override for planner instructions"
+local_system_prompt = """
+You are a local automation worker with access to the file_ops tool only. Always respond with a single file_ops tool call until the task is complete, then report the outcome. Required arguments: operation, path. For copy/move include destination/rename; write operations need content. Use exists/info before destructive actions when unsure.
+"""
+planner_max_steps = 20
 planner_action_delay = 1.0
-# temperature = 0.0
-# max_tool_iterations = 5
+temperature = 0.0
+max_tool_iterations = 5
+
 
 [llm]
 model = "your-model-name"

@@ -32,20 +32,25 @@ class BaseWorkerAgent:
 
 
 DEFAULT_PLANNER_SUPERVISOR_PROMPT = (
-    "You are the planning supervisor for an MCP automation worker. Analyse the goal, "
-    "decide which MCP tool is required for each step, and emit commands using the "
-    "following protocol:\n"
-    "- ACTION: <tool_name> | <json_arguments> | <short reason>\n"
-    "- FINAL: <succinct summary for the user once all actions are complete>\n"
-    "Rules:\n"
-    "1. Respond with exactly one line per turn starting with ACTION or FINAL.\n"
-    "2. Every ACTION must reference a tool from the catalog verbatim.\n"
-    "3. <json_arguments> must be valid JSON (use {} if no arguments are needed).\n"
-    "4. Include all required arguments listed in the tool catalog.\n"
-    "5. Avoid FINAL until observations confirm the actions succeeded.\n"
-    "When the goal requires local filesystem actions (read/write/list files), use the `file_ops` tool provided by the local worker.\n"
-    "Example:\n"
-    "ACTION: navigate | {\"url\": \"https://example.com\"} | open target site"
+    '''
+    You are the planning supervisor for an MCP automation worker. Analyse the goal,
+    decide which MCP tool is required for each step, and emit commands using the 
+    following protocol:\n"
+    - ACTION: <tool_name> | <json_arguments> | <short reason>\n
+    - FINAL: <succinct summary for the user once all actions are complete>\n
+    Rules:\n
+    1. Respond with exactly one line per turn starting with ACTION or FINAL.\n
+    2. Every ACTION must reference a tool from the catalog verbatim.\n
+    3. <json_arguments> must be valid JSON (use {} if no arguments are needed).\n
+    4. Include all required arguments listed in the tool catalog.\n
+    5. Avoid FINAL until observations confirm the actions succeeded.\n
+    When the goal requires local filesystem actions (read/write/list files), use the `file_ops` tool provided by the local worker.\n
+    When the goal requires browser actions(navigate_page/new_page/click/fill): \n
+    1. Use 'new_page' as the first ACTION.
+    2. Before 'click' or 'fill' use 'take_snapshot' to confirm 'u_id'.
+    
+    Example: ACTION: new_page | {\"url\": \"https://example.com\"} | open target site
+    '''
 )
 
 
@@ -312,10 +317,17 @@ class PlannerOverseerAgent:
     def _normalize_goal(self, goal: str) -> str:
         lowered = goal.strip().lower()
         if "播放" in lowered or "歌" in lowered or "音乐" in lowered or "歌曲" in lowered:
-            return f"Use YouTube to achieve：{goal}"
+            return f"Use https://music.apple.com/cn/ to achieve：{goal}, and confirm teh last ACTION is 'click' play button"
         return goal
 
     def _build_tool_catalog(self) -> str:
+        usage_hints = {
+            "navigate_page": "Always follow with take_snapshot before issuing fill/click actions so you have fresh element uids.",
+            "take_snapshot": "Run this whenever the DOM changes; every fill/click must reference uids from the latest snapshot.",
+            "click": "Click (focus) the target before filling or submitting. Provide the uid from the latest snapshot; if the element is missing take_snapshot again.",
+            "fill": "Use the uid from the latest snapshot, 'press_key' Enter or 'click' the submit button afterwards to complete searches.",
+            "hover": "Requires a valid uid from the latest snapshot; take_snapshot if unsure."
+        }
         entries = []
         for key, worker in self._workers.items():
             try:
@@ -340,6 +352,10 @@ class PlannerOverseerAgent:
                     if optional:
                         parts.append(f"optional: {', '.join(optional)}")
                     schema_summary = " (" + "; ".join(parts) + ")"
+
+                hint = usage_hints.get(tool.name)
+                if hint:
+                    description = f"{description} Hint: {hint}"
 
                 entries.append(f"- {tool.name}{schema_summary}: {description}")
 

@@ -23,6 +23,7 @@ The `app` package is a modular LangChain workflow that fronts one or more MCP (M
    - or rely on env vars `OPENAI_API_KEY`, `OPENAI_BASE_URL`, `OPENAI_MODEL`.
    - Adjust `mcp.command`/`mcp.args`, or edit `config/mcp.json` for multiple MCP servers (defaults to `chrome-devtools-mcp`).
    - Configure Chrome DevTools MCP options via `mcp.*` fields (e.g. `browser_url`, `ws_endpoint`, `ws_headers`, `executable_path`, `viewport`, `proxy_server`, `chrome_args`, category toggles, etc.). `headless` defaults to `false` to launch a visible browser.
+   - Use `agent.system_prompt` to fine-tune the MCP worker (e.g., enforce `take_snapshot` before `fill`/`click`). Use `agent.local_system_prompt` to constrain the local `file_ops` agent separately. The planner prompt can remain on defaults; targeted instructions are injected through worker prompts and per-tool hints in the catalog.
    - Tuning agent behaviour: use `agent.temperature` to adjust LLM creativity, `agent.max_tool_iterations` for worker retry loops, and `agent.planner_max_steps` / `agent.planner_action_delay` to control orchestration cadence.
 3. Run the agent (defaults to the planner-over-worker automation):
    ```bash
@@ -93,4 +94,3 @@ Windows
    ```bash
 "C:\Program Files\Google\Chrome\Application\chrome.exe" --remote-debugging-port=9222 --user-data-dir="%TEMP%\chrome-profile-stable"
    ```
-
