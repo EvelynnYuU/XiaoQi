@@ -1,0 +1,10 @@
+{
+  "_comment": "MCP服务器配置文件 - 定义可用的MCP服务器",
+  "mcpServers": {
+    "chrome-devtools": {
+      "_description": "Chrome DevTools MCP服务器 - 提供浏览器自动化功能",
+      "command": "npx",
+      "args": ["-y", "chrome-devtools-mcp@latest"]
+    }
+  }
+}
