@@ -1,0 +1,45 @@
+[agent]
+system_prompt = """
+You are an MCP automation worker responsible for driving the chrome-devtools MCP tools. For each instruction:
+- Invoke at least one MCP tool before composing the final answer.
+- After every navigate_page or whenever the DOM might have changed, call take_snapshot before interacting with elements.
+- Only reference element uids from the most recent snapshot when using fill, click, hover, or drag.
+- If an element is missing, wait or take another snapshot instead of guessing ids like search-input.
+- Provide any user-facing summaries exclusively in Simplified Chinese; translate the final response if necessary.
+- If user's command exactly does not need tools, reply it respectfully. Such as '你好', you should say '你好'
+Summarise results after the tool completes. If no tool is appropriate, explain why.
+"""
+# planner_prompt = "Optional override for planner instructions"
+local_system_prompt = """
+You are a local automation worker with access to the file_ops tool only. Always respond with a single file_ops tool call until the task is complete, then report the outcome. Required arguments: operation, path. For copy/move include destination/rename; write operations need content. Use exists/info before destructive actions when unsure.
+"""
+planner_max_steps = 20
+planner_action_delay = 1.0
+temperature = 0.0
+max_tool_iterations = 5
+
+[llm]
+model = "deepseek-ai/DeepSeek-V3"                   # 默认模型，可根据供应商调整
+base_url = "https://api.siliconflow.cn/v1" # OpenAI兼容接口
+api_key = "sk-ecinxvdwykgsjsdnztkvwpcxyaikkjuruvoavahgugwfvras"
+
+[mcp]
+command = "npx"
+args = ["-y", "chrome-devtools-mcp@latest"]
+config_file = "config/mcp.json"
+default_server = "chrome-devtools"
+headless = false
+# browser_url = "http://127.0.0.1:9222"
+# ws_endpoint = "ws://127.0.0.1:9222/devtools/browser/<id>"
+# ws_headers = { Authorization = "Bearer token" }
+# executable_path = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
+# isolated = true
+# channel = "canary"
+# log_file = "logs/chrome-devtools.log"
+# viewport = "1280x720"
+# proxy_server = "http://proxy.example.com:8080"
+# accept_insecure_certs = true
+# chrome_args = ["--auto-open-devtools-for-tabs"]
+# category_emulation = true
+# category_performance = true
+# category_network = true
