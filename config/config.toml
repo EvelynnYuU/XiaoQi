@@ -21,7 +21,7 @@ max_tool_iterations = 5
 [llm]
 model = "deepseek-ai/DeepSeek-V3"                   # 默认模型，可根据供应商调整
 base_url = "https://api.siliconflow.cn/v1" # OpenAI兼容接口
-api_key = "sk-umalxxchdembsluevzkanfyptimyhjifjhbuegenkgdixwvn"
+api_key = "sk-ecinxvdwykgsjsdnztkvwpcxyaikkjuruvoavahgugwfvras"
 
 [mcp]
 command = "npx"
